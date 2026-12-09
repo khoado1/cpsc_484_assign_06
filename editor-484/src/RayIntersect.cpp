@@ -55,26 +55,54 @@ bool AABB::intersect(const Ray& r, const glm::vec3& invDir, float tMin, float tM
                    // tree still returns right answers, just at brute-force speed
 }
 
+bool isEffectivelyZero(const float x) {
+    return (std::abs(x) < 1e-8f);
+}
+
 // ------------------------------------------------------------ triangle ----
 
 bool intersectTriangle(const RayTriangle& tri, const Ray& ray,
                        float tMin, float tMax,
                        float& tOut, float& uOut, float& vOut) {
-    // TODO(bvh): Moller-Trumbore ray/triangle intersection
-    // Moller-Trumbore. Return false unless the ray meets the triangle's
-    // plane within [tMin, tMax] AND lands inside the triangle; on a hit write
-    // the distance to tOut and the barycentric coordinates to uOut and vOut.
-    //
-    // Those barycentrics are not bookkeeping -- fillTriangleHit uses them to
-    // interpolate the shading normal and the texture coordinate, so a hit
-    // reported with wrong u,v renders as flat shading and smeared textures
-    // rather than as a missing triangle.
-    //
-    // Do NOT cull backfaces: refraction has to hit the far side of a closed
-    // mesh from the inside, so a negative determinant is a legitimate hit.
-    (void)tri; (void)ray; (void)tMin; (void)tMax;
-    (void)tOut; (void)uOut; (void)vOut;
-    return false;
+    const glm::vec3& point_A = tri.v0;
+    const glm::vec3& point_B = tri.v1;
+    const glm::vec3& point_C = tri.v2;
+
+    const glm::vec3& edge_AB = point_B - point_A;
+    const glm::vec3& edge_AC = point_C - point_A;
+
+    const glm::vec3& vector_R0 = ray.origin;
+    const glm::vec3& vector_Rd = ray.direction;
+
+    const glm::vec3& p = glm::cross(vector_Rd, edge_AC);
+    const float det = glm::dot(edge_AB, p);
+    // Keep either sign so refraction rays can hit the back of a triangle.
+    if (isEffectivelyZero(det)) {
+        return false;
+    }
+
+    const float invDet = 1.0f / det;
+    const glm::vec3& fromA = vector_R0 - point_A;
+    const float beta = glm::dot(fromA, p) * invDet;
+    if (beta < 0.0f || beta > 1.0f) {
+        return false;
+    }
+
+    const glm::vec3& q = glm::cross(fromA, edge_AB);
+    const float gamma = glm::dot(vector_Rd, q) * invDet;
+    if (gamma < 0.0f || beta + gamma > 1.0f) {
+        return false;
+    }
+
+    const float t = glm::dot(edge_AC, q) * invDet;
+    if (t < tMin || t > tMax) {
+        return false;
+    }
+
+    tOut = t;
+    uOut = beta;
+    vOut = gamma;
+    return true;
 }
 
 // ----------------------------------------------------------------- BVH ----
