@@ -1,0 +1,23 @@
+{
+    "configurations": [
+        {
+            "name": "macOS",
+            "includePath": [
+                "${workspaceFolder}/editor-484/include",
+                "${workspaceFolder}/editor-484/src/imgui",
+                "${workspaceFolder}/editor-484/src/imgui/backends",
+                "${workspaceFolder}/editor-484/src/stb",
+                "${workspaceFolder}/editor-484/src/tinydialog",
+                "/opt/homebrew/include"
+            ],
+            "defines": [
+                "GLM_ENABLE_EXPERIMENTAL"
+            ],
+            "compilerPath": "/usr/bin/clang++",
+            "cStandard": "c11",
+            "cppStandard": "c++11",
+            "intelliSenseMode": "macos-clang-arm64"
+        }
+    ],
+    "version": 4
+}
