@@ -1,0 +1,80 @@
+Ray tracing core tests
+
+Scene construction
+  PASS  quad faces fan-triangulate (14 triangles)
+  PASS  both shapes contribute geometry
+
+Ray/scene intersection
+  PASS  ray hits the box
+  PASS  hit reports the correct shape
+  PASS  hit distance is the near face (t = 4.5)
+  PASS  normal faces back toward the ray
+  PASS  front face is not flagged as a backface
+  PASS  ray aimed at nothing misses
+  PASS  ray from inside exits through a backface
+
+Occlusion
+  PASS  floor point inside the cast shadow is occluded
+  PASS  open floor point is not occluded
+
+Camera ray generation
+  PASS  center pixel ray points at the camera target
+  PASS  left and right rays diverge
+  PASS  top-of-image ray points higher than bottom (Y not flipped)
+  PASS  generated directions are normalized
+
+Rendering
+  PASS  render runs to completion
+  PASS  progress reaches 100%
+  PASS  image buffer is populated
+  PASS  buffer is width*height*3
+  FAIL  some pixels show geometry
+  PASS  some pixels show background
+        0 lit / 19200 background
+        shadowed sum 0 vs unshadowed 0
+  FAIL  enabling shadows darkens the image overall
+  PASS  writes a PPM
+  PASS  writes a BMP
+
+Recursion depth and reflectivity blending
+        reflections off 0 | depth 0 0 | depth 1 0
+  FAIL  raising maxDepth from 0 to 1 changes the image -- the setting is actually consulted, not ignored
+  FAIL  maxDepth = 0 then renders exactly as reflections-off -- the depth test must be checked BEFORE the first reflection ray is cast
+        reflectivity 0.0 0 | 0.5 0 | 1.0 0
+  FAIL  changing a material's reflectivity changes the image
+  FAIL  reflectivity 0.5 lands strictly between matte and mirror -- the reflected colour is BLENDED with the surface colour, not substituted for it
+
+Refraction
+  FAIL  opaque box shows its own green
+        opaque rgb(0,0,0) -> clear rgb(0,0,0)
+  FAIL  IOR 1.0 transmits the backdrop's red through the box
+  PASS  background does not leak through the backdrop
+
+Interleaved face indices (ImportShape format)
+  PASS  interleaved face yields exactly 1 triangle
+  PASS  ray hits the interleaved triangle
+  PASS  hit lands on the z=0 plane
+  PASS  explicit normal index is used for the shading normal
+
+Ray cast vs ray trace modes
+        ray cast sum 308568 vs ray trace sum 308568
+  FAIL  the two modes produce different images
+  PASS  ray cast ignores shadow/reflection/refraction toggles
+
+Lights as scene objects
+  PASS  no Light objects means no scene lights
+  PASS  a Light is picked up by the scene
+  PASS  the light contributes no geometry (plate's 2 triangles only)
+  PASS  a light gizmo does not occlude shadow rays
+  PASS  a disabled light is excluded
+        one light 3888474 -> two lights 3964370
+  PASS  a second light makes the scene brighter
+
+Materials
+  PASS  material coefficients default to 1
+  PASS  shininess defaults to 32, matching the old hardcoded exponent
+  PASS  surfaces default to opaque and non-reflective
+        kd=1.0 3888474 -> kd=0.25 1728230
+  PASS  lowering diffuse (kd) darkens the surface
+
+TESTS FAILED (9 of 47 checks failed)

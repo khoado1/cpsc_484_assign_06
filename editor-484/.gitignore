@@ -99,6 +99,7 @@
 Makefile.[0-9]
 *.zip
 /bvh_test.dSYM/
+/raytrace_test.dSYM/
 
 # OS junk
 .DS_Store

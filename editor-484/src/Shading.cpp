@@ -27,19 +27,22 @@
 #include <cmath>
 #include <algorithm>
 
-namespace {
+namespace
+{
 
-// Schlick's approximation of the Fresnel reflectance.
-float schlick(float cosTheta, float n1, float n2) {
-    float r0 = (n1 - n2) / (n1 + n2);
-    r0 = r0 * r0;
-    float m = 1.0f - cosTheta;
-    return r0 + (1.0f - r0) * m * m * m * m * m;
-}
+    // Schlick's approximation of the Fresnel reflectance.
+    float schlick(float cosTheta, float n1, float n2)
+    {
+        float r0 = (n1 - n2) / (n1 + n2);
+        r0 = r0 * r0;
+        float m = 1.0f - cosTheta;
+        return r0 + (1.0f - r0) * m * m * m * m * m;
+    }
 
 } // namespace
 
-glm::vec3 RayTracer::shade(const Hit& hit, const Ray& ray, int depth) const {
+glm::vec3 RayTracer::shade(const Hit &hit, const Ray &ray, int depth) const
+{
     // TODO(raytracer): the Whitted shading model: direct light, shadows, reflection, refraction
     // Return the colour seen along `ray` where it met the surface `hit`.
     // Build it in this order; each step is a checkpoint that renders.
@@ -78,17 +81,20 @@ glm::vec3 RayTracer::shade(const Hit& hit, const Ray& ray, int depth) const {
     // so the nudge slides along the face instead of clearing it, and the
     // ray re-hits the surface it just left. That is what surface acne is.
 
-    if (!hit.shape) {
+    if (!hit.shape)
+    {
         return glm::vec3(0.0f);
     }
 
-    const Material& mat = hit.shape->getMaterial();
+    const Material &mat = hit.shape->getMaterial();
     glm::vec3 baseColor = hit.shape->getBaseColor();
 
     // Apply the texture, if this surface has one.
-    if (hit.hasTexCoords && !mat.texturePath.empty()) {
-        const Texture* texture = TextureCache::get(mat.texturePath);
-        if (texture && texture->valid()) {
+    if (hit.hasTexCoords && !mat.texturePath.empty())
+    {
+        const Texture *texture = TextureCache::get(mat.texturePath);
+        if (texture && texture->valid())
+        {
             baseColor *= texture->sample(hit.uv.x, hit.uv.y);
         }
     }
@@ -96,8 +102,43 @@ glm::vec3 RayTracer::shade(const Hit& hit, const Ray& ray, int depth) const {
     glm::vec3 viewDir = glm::normalize(-ray.direction);
     glm::vec3 color(0.0f);
 
-    for (const SceneLightSample& light : scene.getLights()) {
+    glm::vec3 offsetNormal = hit.geoNormal;
+    if (glm::dot(offsetNormal, ray.direction) > 0.0f)
+    {
+        offsetNormal = -offsetNormal;
+    }
+
+    glm::vec3 shadowOrigin =
+        hit.point + offsetNormal * settings.shadowBias;
+
+    for (const SceneLightSample &light : scene.getLights())
+    {
         LightGeometry geometry = lightGeometry(light, hit.point);
+        float visibility = 1.0f;
+
+        if (settings.mode == RayTraceSettings::Mode_RayTrace &&
+            settings.shadows)
+        {
+            LightGeometry shadowGeometry = lightGeometry(light, shadowOrigin);
+
+            if (shadowGeometry.distance > 1e-4f)
+            {
+                Ray shadowRay(shadowOrigin, shadowGeometry.direction);
+
+                if (settings.transparentShadows)
+                {
+                    visibility = scene.transmittance(
+                        shadowRay, 1e-4f, shadowGeometry.distance, hit.shape);
+                }
+                else
+                {
+                    visibility = scene.occluded(
+                                     shadowRay, 1e-4f, shadowGeometry.distance, hit.shape)
+                                     ? 0.0f
+                                     : 1.0f;
+                }
+            }
+        }
 
         color += phongContribution(
             light,
@@ -106,8 +147,80 @@ glm::vec3 RayTracer::shade(const Hit& hit, const Ray& ray, int depth) const {
             hit.normal,
             viewDir,
             geometry.direction,
-            geometry.attenuation
-        );
+            geometry.attenuation * visibility);
+    }
+
+    if (settings.mode == RayTraceSettings::Mode_RayTrace &&
+        depth < settings.maxDepth)
+    {
+        float reflectionWeight =
+            settings.reflections ? mat.reflectivity : 0.0f;
+
+        float transmissionWeight = 0.0f;
+        glm::vec3 refractedDir(0.0f);
+
+        if (settings.refractions && mat.transparency > 0.0f)
+        {
+            // Entering: air -> material. Leaving: material -> air.
+            float n1 = hit.backface ? mat.indexOfRefraction : 1.0f;
+            float n2 = hit.backface ? 1.0f : mat.indexOfRefraction;
+
+            glm::vec3 incoming = glm::normalize(ray.direction);
+            float cosTheta = glm::clamp(
+                glm::dot(-incoming, offsetNormal), 0.0f, 1.0f);
+
+            refractedDir = glm::refract(
+                incoming, offsetNormal, n1 / n2);
+
+            bool totalInternalReflection =
+                glm::dot(refractedDir, refractedDir) < 1e-12f;
+
+            float fresnel = totalInternalReflection
+                                ? 1.0f
+                                : schlick(cosTheta, n1, n2);
+
+            float transparentShare =
+                (1.0f - reflectionWeight) * mat.transparency;
+
+            if (settings.reflections)
+            {
+                reflectionWeight += transparentShare * fresnel;
+            }
+
+            if (!totalInternalReflection)
+            {
+                transmissionWeight = transparentShare *
+                                     (settings.reflections ? 1.0f - fresnel : 1.0f);
+            }
+        }
+
+        glm::vec3 result =
+            (1.0f - reflectionWeight - transmissionWeight) * color;
+
+        if (reflectionWeight > 0.0f)
+        {
+            glm::vec3 reflectedDir = glm::normalize(
+                glm::reflect(ray.direction, hit.normal));
+
+            Ray reflectedRay(
+                hit.point + offsetNormal * settings.shadowBias,
+                reflectedDir);
+
+            result += reflectionWeight *
+                      traceRay(reflectedRay, depth + 1);
+        }
+
+        if (transmissionWeight > 0.0f)
+        {
+            Ray refractedRay(
+                hit.point - offsetNormal * settings.shadowBias,
+                glm::normalize(refractedDir));
+
+            result += transmissionWeight *
+                      traceRay(refractedRay, depth + 1);
+        }
+
+        color = result;
     }
 
     return color;

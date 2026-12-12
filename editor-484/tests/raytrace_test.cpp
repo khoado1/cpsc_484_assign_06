@@ -121,6 +121,9 @@ int main() {
     TestShape* floor = makeFloor(-1.0f, 2.6f, 7, 2);
     sm.addShape(box);
     sm.addShape(floor);
+    // Rendering uses scene Light objects, not the legacy global light.
+    sm.addShape(new Light(g_sceneLight.position.x, g_sceneLight.position.y,
+                          g_sceneLight.position.z, 3));
 
     RayScene scene;
     scene.build(sm);
@@ -312,6 +315,8 @@ int main() {
         TestShape* mirror = makeBox(0.0f, 0.0f, 0.0f, 1.0f, 2, 1);
         rsm.addShape(mirror);
         rsm.addShape(makeFloor(-1.0f, 4.0f, 7, 2));
+        rsm.addShape(new Light(g_sceneLight.position.x, g_sceneLight.position.y,
+                               g_sceneLight.position.z, 3));
 
         Camera cam;
         cam.setView(3.14159265f / 2.0f, 0.6f, 5.0f);
@@ -400,6 +405,8 @@ int main() {
         glassBox->setCustomColor(0.0f, 1.0f, 0.0f);
         glassBox->setIndexOfRefraction(1.0f);
         rsm.addShape(glassBox);
+        rsm.addShape(new Light(g_sceneLight.position.x, g_sceneLight.position.y,
+                               g_sceneLight.position.z, 3));
 
         Camera cam;
         cam.setView(3.14159265f / 2.0f, 0.0f, 5.0f);
@@ -496,6 +503,8 @@ int main() {
         shiny->setTransparency(0.5f);
         msm.addShape(shiny);
         msm.addShape(makeFloor(-1.0f, 4.0f, 7, 2));
+        msm.addShape(new Light(g_sceneLight.position.x, g_sceneLight.position.y,
+                               g_sceneLight.position.z, 3));
 
         Camera cam;
         cam.setView(3.14159265f / 2.0f, 0.5f, 5.0f);

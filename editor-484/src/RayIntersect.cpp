@@ -41,28 +41,33 @@
 
 // ---------------------------------------------------------------- AABB ----
 
-bool AABB::intersect(const Ray& r, const glm::vec3& invDir, float tMin, float tMax) const {
+bool AABB::intersect(const Ray &r, const glm::vec3 &invDir, float tMin, float tMax) const
+{
 
     //
     // Watch the degenerate case: a flat box (a floor, any planar mesh) has
     // zero extent on one axis, so tMin == tMax exactly on that slab.
-    for (int axis = 0; axis < 3; ++axis) {
+    for (int axis = 0; axis < 3; ++axis)
+    {
         // Handle a parallel ray first.
-        if (r.direction[axis] == 0.0f) {
+        if (r.direction[axis] == 0.0f)
+        {
             // If the ray is parallel to the slab, it only hits if the origin
             // is inside the slab. Otherwise it misses.
-            if (r.origin[axis] < mn[axis] || r.origin[axis] > mx[axis]) {
+            if (r.origin[axis] < mn[axis] || r.origin[axis] > mx[axis])
+            {
                 return false;
             }
             continue;
-        }   
+        }
 
         // Compute t0 and t1.
         float t0 = (mn[axis] - r.origin[axis]) * invDir[axis];
         float t1 = (mx[axis] - r.origin[axis]) * invDir[axis];
 
         // Swap if t0 > t1.
-        if (invDir[axis] < 0.0f) {
+        if (invDir[axis] < 0.0f)
+        {
             std::swap(t0, t1);
         }
         // Narrow tMin and tMax.
@@ -70,7 +75,8 @@ bool AABB::intersect(const Ray& r, const glm::vec3& invDir, float tMin, float tM
         tMax = std::min(tMax, t1);
 
         // Return false if tMin > tMax.
-        if (tMin > tMax) {
+        if (tMin > tMax)
+        {
             return false;
         }
     }
@@ -78,47 +84,53 @@ bool AABB::intersect(const Ray& r, const glm::vec3& invDir, float tMin, float tM
     return true;
 }
 
-bool isEffectivelyZero(const float x) {
+bool isEffectivelyZero(const float x)
+{
     return (std::abs(x) < 1e-8f);
 }
 
 // ------------------------------------------------------------ triangle ----
 
-bool intersectTriangle(const RayTriangle& tri, const Ray& ray,
+bool intersectTriangle(const RayTriangle &tri, const Ray &ray,
                        float tMin, float tMax,
-                       float& tOut, float& uOut, float& vOut) {
-    const glm::vec3& point_A = tri.v0;
-    const glm::vec3& point_B = tri.v1;
-    const glm::vec3& point_C = tri.v2;
+                       float &tOut, float &uOut, float &vOut)
+{
+    const glm::vec3 &point_A = tri.v0;
+    const glm::vec3 &point_B = tri.v1;
+    const glm::vec3 &point_C = tri.v2;
 
-    const glm::vec3& edge_AB = point_B - point_A;
-    const glm::vec3& edge_AC = point_C - point_A;
+    const glm::vec3 &edge_AB = point_B - point_A;
+    const glm::vec3 &edge_AC = point_C - point_A;
 
-    const glm::vec3& vector_R0 = ray.origin;
-    const glm::vec3& vector_Rd = ray.direction;
+    const glm::vec3 &vector_R0 = ray.origin;
+    const glm::vec3 &vector_Rd = ray.direction;
 
-    const glm::vec3& p = glm::cross(vector_Rd, edge_AC);
+    const glm::vec3 &p = glm::cross(vector_Rd, edge_AC);
     const float det = glm::dot(edge_AB, p);
     // Keep either sign so refraction rays can hit the back of a triangle.
-    if (isEffectivelyZero(det)) {
+    if (isEffectivelyZero(det))
+    {
         return false;
     }
 
     const float invDet = 1.0f / det;
-    const glm::vec3& fromA = vector_R0 - point_A;
+    const glm::vec3 &fromA = vector_R0 - point_A;
     const float beta = glm::dot(fromA, p) * invDet;
-    if (beta < 0.0f || beta > 1.0f) {
+    if (beta < 0.0f || beta > 1.0f)
+    {
         return false;
     }
 
-    const glm::vec3& q = glm::cross(fromA, edge_AB);
+    const glm::vec3 &q = glm::cross(fromA, edge_AB);
     const float gamma = glm::dot(vector_Rd, q) * invDet;
-    if (gamma < 0.0f || beta + gamma > 1.0f) {
+    if (gamma < 0.0f || beta + gamma > 1.0f)
+    {
         return false;
     }
 
     const float t = glm::dot(edge_AC, q) * invDet;
-    if (t < tMin || t > tMax) {
+    if (t < tMin || t > tMax)
+    {
         return false;
     }
 
@@ -130,7 +142,8 @@ bool intersectTriangle(const RayTriangle& tri, const Ray& ray,
 
 // ----------------------------------------------------------------- BVH ----
 
-int BVH::buildRecursive(const std::vector<RayTriangle>& tris, int start, int count, int depth) {
+int BVH::buildRecursive(const std::vector<RayTriangle> &tris, int start, int count, int depth)
+{
     // TODO(bvh): build one node -- bound it, decide leaf or split, recurse
     // Build the subtree covering indices[start .. start+count) and return the
     // index of the node you created.
@@ -160,8 +173,9 @@ int BVH::buildRecursive(const std::vector<RayTriangle>& tris, int start, int cou
 
     AABB bounds;
     AABB centroidBounds;
-    for (int i = start; i < start + count; ++i) {
-        const RayTriangle& tri = tris[indices[i]];
+    for (int i = start; i < start + count; ++i)
+    {
+        const RayTriangle &tri = tris[indices[i]];
 
         bounds.expand(tri.v0);
         bounds.expand(tri.v1);
@@ -177,7 +191,8 @@ int BVH::buildRecursive(const std::vector<RayTriangle>& tris, int start, int cou
     int axis = centroidBounds.largestAxis();
     float extent = centroidBounds.mx[axis] - centroidBounds.mn[axis];
 
-    if (count <= maxLeafSize || depth >= maxDepth || extent <= 1e-8f) {
+    if (count <= maxLeafSize || depth >= maxDepth || extent <= 1e-8f)
+    {
         nodes[nodeIndex].start = start;
         nodes[nodeIndex].count = count;
         return nodeIndex;
@@ -189,19 +204,16 @@ int BVH::buildRecursive(const std::vector<RayTriangle>& tris, int start, int cou
         indices.begin() + start,
         indices.begin() + mid,
         indices.begin() + start + count,
-        [&tris, axis](int a, int b) {
-            float ca = (tris[a].v0[axis] + tris[a].v1[axis]
-                    + tris[a].v2[axis]) / 3.0f;
-            float cb = (tris[b].v0[axis] + tris[b].v1[axis]
-                    + tris[b].v2[axis]) / 3.0f;
+        [&tris, axis](int a, int b)
+        {
+            float ca = (tris[a].v0[axis] + tris[a].v1[axis] + tris[a].v2[axis]) / 3.0f;
+            float cb = (tris[b].v0[axis] + tris[b].v1[axis] + tris[b].v2[axis]) / 3.0f;
             return ca < cb;
-        }
-    );
+        });
 
     int left = buildRecursive(tris, start, mid - start, depth + 1);
     int right = buildRecursive(
-        tris, mid, start + count - mid, depth + 1
-    );
+        tris, mid, start + count - mid, depth + 1);
 
     nodes[nodeIndex].left = left;
     nodes[nodeIndex].right = right;
@@ -210,8 +222,9 @@ int BVH::buildRecursive(const std::vector<RayTriangle>& tris, int start, int cou
     return nodeIndex;
 }
 
-bool BVH::intersect(const std::vector<RayTriangle>& tris,
-                    const Ray& ray, float tMin, float tMax, Hit& out) const {
+bool BVH::intersect(const std::vector<RayTriangle> &tris,
+                    const Ray &ray, float tMin, float tMax, Hit &out) const
+{
     // TODO(bvh): traverse for the NEAREST hit
     // Walk the tree from the root and leave `out` describing the CLOSEST
     // triangle hit in [tMin, tMax]; return whether there was one.
@@ -230,7 +243,8 @@ bool BVH::intersect(const std::vector<RayTriangle>& tris,
     // Precompute invDir = 1/direction once per ray -- AABB::intersect expects
     // it, and recomputing per node puts three divisions in the hot loop.
 
-    if (nodes.empty()) {
+    if (nodes.empty())
+    {
         return false;
     }
 
@@ -241,31 +255,38 @@ bool BVH::intersect(const std::vector<RayTriangle>& tris,
     std::vector<int> stack;
     stack.push_back(0);
 
-    while (!stack.empty()) {
+    while (!stack.empty())
+    {
         int nodeIndex = stack.back();
         stack.pop_back();
 
-        const Node& node = nodes[nodeIndex];
+        const Node &node = nodes[nodeIndex];
 
-        if (!node.box.intersect(ray, invDir, tMin, closest)) {
+        if (!node.box.intersect(ray, invDir, tMin, closest))
+        {
             continue;
         }
 
-        if (node.count > 0) {
+        if (node.count > 0)
+        {
             // Leaf: test each triangle.
-            for (int i = 0; i < node.count; ++i) {
+            for (int i = 0; i < node.count; ++i)
+            {
                 int triIndex = indices[node.start + i];
                 float t, u, v;
 
                 if (intersectTriangle(tris[triIndex], ray,
-                                    tMin, closest, t, u, v)) {
+                                      tMin, closest, t, u, v))
+                {
                     closest = t;
                     fillTriangleHit(tris[triIndex], triIndex,
                                     ray, t, u, v, out);
                     found = true;
                 }
             }
-        } else {
+        }
+        else
+        {
             // Interior node: visit both children.
             stack.push_back(node.left);
             stack.push_back(node.right);
@@ -275,9 +296,10 @@ bool BVH::intersect(const std::vector<RayTriangle>& tris,
     return found;
 }
 
-bool BVH::occluded(const std::vector<RayTriangle>& tris,
-                   const Ray& ray, float tMin, float tMax,
-                   const Shape* ignore) const {
+bool BVH::occluded(const std::vector<RayTriangle> &tris,
+                   const Ray &ray, float tMin, float tMax,
+                   const Shape *ignore) const
+{
     // TODO(bvh): traverse for ANY hit -- shadow rays
     // Same walk as intersect(), one stopping rule different: a shadow ray only
     // asks "is anything in the way", so return true at the FIRST hit and stop
@@ -285,7 +307,8 @@ bool BVH::occluded(const std::vector<RayTriangle>& tris,
     //
     // `ignore` is the shape the ray started from; skip its triangles. Without
     // that, a surface shadows itself and everything goes black.
-    if (nodes.empty()) {
+    if (nodes.empty())
+    {
         return false;
     }
 
@@ -294,31 +317,39 @@ bool BVH::occluded(const std::vector<RayTriangle>& tris,
     std::vector<int> stack;
     stack.push_back(0);
 
-    while (!stack.empty()) {
+    while (!stack.empty())
+    {
         int nodeIndex = stack.back();
         stack.pop_back();
 
-        const Node& node = nodes[nodeIndex];
+        const Node &node = nodes[nodeIndex];
 
-        if (!node.box.intersect(ray, invDir, tMin, tMax)) {
+        if (!node.box.intersect(ray, invDir, tMin, tMax))
+        {
             continue;
         }
 
-        if (node.count > 0) {
-            for (int i = 0; i < node.count; ++i) {
+        if (node.count > 0)
+        {
+            for (int i = 0; i < node.count; ++i)
+            {
                 int triIndex = indices[node.start + i];
-                const RayTriangle& tri = tris[triIndex];
+                const RayTriangle &tri = tris[triIndex];
 
-                if (ignore && tri.shape == ignore) {
+                if (ignore && tri.shape == ignore)
+                {
                     continue;
                 }
 
                 float t, u, v;
-                if (intersectTriangle(tri, ray, tMin, tMax, t, u, v)) {
+                if (intersectTriangle(tri, ray, tMin, tMax, t, u, v))
+                {
                     return true;
                 }
             }
-        } else {
+        }
+        else
+        {
             stack.push_back(node.left);
             stack.push_back(node.right);
         }
@@ -327,9 +358,10 @@ bool BVH::occluded(const std::vector<RayTriangle>& tris,
     return false;
 }
 
-float BVH::transmittance(const std::vector<RayTriangle>& tris,
-                         const Ray& ray, float tMin, float tMax,
-                         const Shape* ignore) const {
+float BVH::transmittance(const std::vector<RayTriangle> &tris,
+                         const Ray &ray, float tMin, float tMax,
+                         const Shape *ignore) const
+{
     // TODO(bvh): traverse accumulating through transparent surfaces
     // The third stopping rule. occluded() cannot answer this question: it
     // stops at the first triangle, which makes a sheet of glass shadow exactly
@@ -348,7 +380,8 @@ float BVH::transmittance(const std::vector<RayTriangle>& tris,
     //
     // Returning 1.0f is the no-shadow checkpoint; returning
     // occluded(...) ? 0.0f : 1.0f gives you hard shadows to build on.
-    if (nodes.empty()) {
+    if (nodes.empty())
+    {
         return 1.0f;
     }
 
@@ -358,39 +391,48 @@ float BVH::transmittance(const std::vector<RayTriangle>& tris,
     std::vector<int> stack;
     stack.push_back(0);
 
-    while (!stack.empty()) {
+    while (!stack.empty())
+    {
         int nodeIndex = stack.back();
         stack.pop_back();
 
-        const Node& node = nodes[nodeIndex];
+        const Node &node = nodes[nodeIndex];
 
-        if (!node.box.intersect(ray, invDir, tMin, tMax)) {
+        if (!node.box.intersect(ray, invDir, tMin, tMax))
+        {
             continue;
         }
 
-        if (node.count > 0) {
-            for (int i = 0; i < node.count; ++i) {
+        if (node.count > 0)
+        {
+            for (int i = 0; i < node.count; ++i)
+            {
                 int triIndex = indices[node.start + i];
-                const RayTriangle& tri = tris[triIndex];
+                const RayTriangle &tri = tris[triIndex];
 
-                if (ignore && tri.shape == ignore) {
+                if (ignore && tri.shape == ignore)
+                {
                     continue;
                 }
 
                 float t, u, v;
-                if (intersectTriangle(tri, ray, tMin, tMax, t, u, v)) {
+                if (intersectTriangle(tri, ray, tMin, tMax, t, u, v))
+                {
                     // Treat triangles without a material owner as opaque.
                     float transparency =
                         tri.shape ? tri.shape->getTransparency() : 0.0f;
 
                     transmission *= transparency;
 
-                    if (transmission <= 1e-4f) {
+                    if (transmission <= 1e-4f)
+                    {
                         return 0.0f;
                     }
                 }
             }
-        } else {
+        }
+        else
+        {
             stack.push_back(node.left);
             stack.push_back(node.right);
         }
