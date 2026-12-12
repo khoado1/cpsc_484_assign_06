@@ -229,8 +229,50 @@ bool BVH::intersect(const std::vector<RayTriangle>& tris,
     //
     // Precompute invDir = 1/direction once per ray -- AABB::intersect expects
     // it, and recomputing per node puts three divisions in the hot loop.
-    (void)tris; (void)ray; (void)tMin; (void)tMax; (void)out;
-    return false;
+
+    if (nodes.empty()) {
+        return false;
+    }
+
+    glm::vec3 invDir = glm::vec3(1.0f) / ray.direction;
+    float closest = tMax;
+    bool found = false;
+
+    std::vector<int> stack;
+    stack.push_back(0);
+
+    while (!stack.empty()) {
+        int nodeIndex = stack.back();
+        stack.pop_back();
+
+        const Node& node = nodes[nodeIndex];
+
+        if (!node.box.intersect(ray, invDir, tMin, closest)) {
+            continue;
+        }
+
+        if (node.count > 0) {
+            // Leaf: test each triangle.
+            for (int i = 0; i < node.count; ++i) {
+                int triIndex = indices[node.start + i];
+                float t, u, v;
+
+                if (intersectTriangle(tris[triIndex], ray,
+                                    tMin, closest, t, u, v)) {
+                    closest = t;
+                    fillTriangleHit(tris[triIndex], triIndex,
+                                    ray, t, u, v, out);
+                    found = true;
+                }
+            }
+        } else {
+            // Interior node: visit both children.
+            stack.push_back(node.left);
+            stack.push_back(node.right);
+        }
+    }
+
+    return found;
 }
 
 bool BVH::occluded(const std::vector<RayTriangle>& tris,
@@ -243,9 +285,46 @@ bool BVH::occluded(const std::vector<RayTriangle>& tris,
     //
     // `ignore` is the shape the ray started from; skip its triangles. Without
     // that, a surface shadows itself and everything goes black.
-    (void)tris; (void)ray; (void)tMin; (void)tMax; (void)ignore;
-    return false;   // nothing occludes anything: the scene renders with no
-                    // shadows at all, which is a useful first checkpoint
+    if (nodes.empty()) {
+        return false;
+    }
+
+    glm::vec3 invDir = glm::vec3(1.0f) / ray.direction;
+
+    std::vector<int> stack;
+    stack.push_back(0);
+
+    while (!stack.empty()) {
+        int nodeIndex = stack.back();
+        stack.pop_back();
+
+        const Node& node = nodes[nodeIndex];
+
+        if (!node.box.intersect(ray, invDir, tMin, tMax)) {
+            continue;
+        }
+
+        if (node.count > 0) {
+            for (int i = 0; i < node.count; ++i) {
+                int triIndex = indices[node.start + i];
+                const RayTriangle& tri = tris[triIndex];
+
+                if (ignore && tri.shape == ignore) {
+                    continue;
+                }
+
+                float t, u, v;
+                if (intersectTriangle(tri, ray, tMin, tMax, t, u, v)) {
+                    return true;
+                }
+            }
+        } else {
+            stack.push_back(node.left);
+            stack.push_back(node.right);
+        }
+    }
+
+    return false;
 }
 
 float BVH::transmittance(const std::vector<RayTriangle>& tris,
@@ -269,6 +348,53 @@ float BVH::transmittance(const std::vector<RayTriangle>& tris,
     //
     // Returning 1.0f is the no-shadow checkpoint; returning
     // occluded(...) ? 0.0f : 1.0f gives you hard shadows to build on.
-    (void)tris; (void)ray; (void)tMin; (void)tMax; (void)ignore;
-    return 1.0f;
+    if (nodes.empty()) {
+        return 1.0f;
+    }
+
+    glm::vec3 invDir = glm::vec3(1.0f) / ray.direction;
+    float transmission = 1.0f;
+
+    std::vector<int> stack;
+    stack.push_back(0);
+
+    while (!stack.empty()) {
+        int nodeIndex = stack.back();
+        stack.pop_back();
+
+        const Node& node = nodes[nodeIndex];
+
+        if (!node.box.intersect(ray, invDir, tMin, tMax)) {
+            continue;
+        }
+
+        if (node.count > 0) {
+            for (int i = 0; i < node.count; ++i) {
+                int triIndex = indices[node.start + i];
+                const RayTriangle& tri = tris[triIndex];
+
+                if (ignore && tri.shape == ignore) {
+                    continue;
+                }
+
+                float t, u, v;
+                if (intersectTriangle(tri, ray, tMin, tMax, t, u, v)) {
+                    // Treat triangles without a material owner as opaque.
+                    float transparency =
+                        tri.shape ? tri.shape->getTransparency() : 0.0f;
+
+                    transmission *= transparency;
+
+                    if (transmission <= 1e-4f) {
+                        return 0.0f;
+                    }
+                }
+            }
+        } else {
+            stack.push_back(node.left);
+            stack.push_back(node.right);
+        }
+    }
+
+    return transmission;
 }
