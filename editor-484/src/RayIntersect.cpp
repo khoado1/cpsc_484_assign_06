@@ -154,11 +154,59 @@ int BVH::buildRecursive(const std::vector<RayTriangle>& tris, int start, int cou
     // Returning one big leaf (start, count, no recursion) is a legal BVH and
     // renders correctly -- just at brute-force speed. Start there, confirm
     // the image is right, then make it a tree.
-    (void)tris; (void)depth;
+
     int nodeIndex = static_cast<int>(nodes.size());
     nodes.push_back(Node());
-    nodes[nodeIndex].start = start;
-    nodes[nodeIndex].count = count;
+
+    AABB bounds;
+    AABB centroidBounds;
+    for (int i = start; i < start + count; ++i) {
+        const RayTriangle& tri = tris[indices[i]];
+
+        bounds.expand(tri.v0);
+        bounds.expand(tri.v1);
+        bounds.expand(tri.v2);
+        centroidBounds.expand((tri.v0 + tri.v1 + tri.v2) / 3.0f);
+    }
+
+    nodes[nodeIndex].box = bounds;
+
+    const int maxLeafSize = 4;
+    const int maxDepth = 32;
+
+    int axis = centroidBounds.largestAxis();
+    float extent = centroidBounds.mx[axis] - centroidBounds.mn[axis];
+
+    if (count <= maxLeafSize || depth >= maxDepth || extent <= 1e-8f) {
+        nodes[nodeIndex].start = start;
+        nodes[nodeIndex].count = count;
+        return nodeIndex;
+    }
+
+    int mid = start + count / 2;
+
+    std::nth_element(
+        indices.begin() + start,
+        indices.begin() + mid,
+        indices.begin() + start + count,
+        [&tris, axis](int a, int b) {
+            float ca = (tris[a].v0[axis] + tris[a].v1[axis]
+                    + tris[a].v2[axis]) / 3.0f;
+            float cb = (tris[b].v0[axis] + tris[b].v1[axis]
+                    + tris[b].v2[axis]) / 3.0f;
+            return ca < cb;
+        }
+    );
+
+    int left = buildRecursive(tris, start, mid - start, depth + 1);
+    int right = buildRecursive(
+        tris, mid, start + count - mid, depth + 1
+    );
+
+    nodes[nodeIndex].left = left;
+    nodes[nodeIndex].right = right;
+    nodes[nodeIndex].count = 0;
+
     return nodeIndex;
 }
 
