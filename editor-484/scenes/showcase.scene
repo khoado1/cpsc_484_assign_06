@@ -5,23 +5,27 @@ editor-scene 1
 shapeCounter=11
 
 [camera]
-position=-4.694527 3.6016607 9.034903
-target=0 0 0
-radius=10.8
+position=-3.5085447 2.0601 7.815147
+target=0.29488432 -0.8579066 0.49521628
+radius=8.749984
 orbit=2.05 0.34
 
 [render]
-mode=1
+mode=0
 background=0.55 0.68 0.85
-width=800
-height=500
-maxDepth=6
+width=640
+height=480
+maxDepth=4
 samplesPerPixel=1
 shadows=1
 reflections=1
 refractions=1
 transparentShadows=1
 shadowBias=0.001
+
+[timeline]
+length=5
+loop=1
 
 [shape]
 type=Cube
