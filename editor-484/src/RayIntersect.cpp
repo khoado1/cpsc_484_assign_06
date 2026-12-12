@@ -42,17 +42,40 @@
 // ---------------------------------------------------------------- AABB ----
 
 bool AABB::intersect(const Ray& r, const glm::vec3& invDir, float tMin, float tMax) const {
-    // TODO(bvh): the slab test -- does this ray cross this box
-    // For each of the three axes, find where the ray crosses the two planes
-    // of that slab, keep the running [tMin, tMax] overlap, and reject as soon
-    // as the interval closes. invDir is 1/direction, precomputed by the
-    // caller so this stays division-free.
+
     //
     // Watch the degenerate case: a flat box (a floor, any planar mesh) has
     // zero extent on one axis, so tMin == tMax exactly on that slab.
-    (void)r; (void)invDir; (void)tMin; (void)tMax;
-    return true;   // "everything hits every box" -- correct but useless: the
-                   // tree still returns right answers, just at brute-force speed
+    for (int axis = 0; axis < 3; ++axis) {
+        // Handle a parallel ray first.
+        if (r.direction[axis] == 0.0f) {
+            // If the ray is parallel to the slab, it only hits if the origin
+            // is inside the slab. Otherwise it misses.
+            if (r.origin[axis] < mn[axis] || r.origin[axis] > mx[axis]) {
+                return false;
+            }
+            continue;
+        }   
+
+        // Compute t0 and t1.
+        float t0 = (mn[axis] - r.origin[axis]) * invDir[axis];
+        float t1 = (mx[axis] - r.origin[axis]) * invDir[axis];
+
+        // Swap if t0 > t1.
+        if (invDir[axis] < 0.0f) {
+            std::swap(t0, t1);
+        }
+        // Narrow tMin and tMax.
+        tMin = std::max(tMin, t0);
+        tMax = std::min(tMax, t1);
+
+        // Return false if tMin > tMax.
+        if (tMin > tMax) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 bool isEffectivelyZero(const float x) {
