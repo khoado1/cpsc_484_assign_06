@@ -77,6 +77,38 @@ glm::vec3 RayTracer::shade(const Hit& hit, const Ray& ray, int depth) const {
     // wrong: near a silhouette it can lie almost in the triangle's plane,
     // so the nudge slides along the face instead of clearing it, and the
     // ray re-hits the surface it just left. That is what surface acne is.
-    (void)hit; (void)ray; (void)depth;
-    return glm::vec3(0.0f);
+
+    if (!hit.shape) {
+        return glm::vec3(0.0f);
+    }
+
+    const Material& mat = hit.shape->getMaterial();
+    glm::vec3 baseColor = hit.shape->getBaseColor();
+
+    // Apply the texture, if this surface has one.
+    if (hit.hasTexCoords && !mat.texturePath.empty()) {
+        const Texture* texture = TextureCache::get(mat.texturePath);
+        if (texture && texture->valid()) {
+            baseColor *= texture->sample(hit.uv.x, hit.uv.y);
+        }
+    }
+
+    glm::vec3 viewDir = glm::normalize(-ray.direction);
+    glm::vec3 color(0.0f);
+
+    for (const SceneLightSample& light : scene.getLights()) {
+        LightGeometry geometry = lightGeometry(light, hit.point);
+
+        color += phongContribution(
+            light,
+            mat,
+            baseColor,
+            hit.normal,
+            viewDir,
+            geometry.direction,
+            geometry.attenuation
+        );
+    }
+
+    return color;
 }
